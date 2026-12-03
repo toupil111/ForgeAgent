@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "review_status": "pending_human",
+  "cases": [
+    {
+      "id": "daily_kpi_direct",
+      "prompt": "请查询 2026-12-01 A 产线的生产日报，并说明实际产量和达成率。",
+      "history": [],
+      "expected_sources": [],
+      "expected_tool": "production_daily_kpis",
+      "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"},
+      "expected_found": true,
+      "required_answer_fragments": ["170", "94.44%"],
+      "review_focus": "回答中的产量和达成率是否仅来自 Tool，是否说明是模拟数据。"
+    },
+    {
+      "id": "analysis_direct",
+      "prompt": "分析 2026-12-01 A 产线的生产、质量和设备情况。",
+      "history": [],
+      "expected_sources": [],
+      "expected_tool": "manufacturing_daily_analysis",
+      "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"},
+      "expected_found": true,
+      "required_answer_fragments": ["170", "9", "96.88%"],
+      "review_focus": "是否把质量缺陷和设备停机表述为模拟数据，并避免自行编造处置动作。"
+    },
+    {
+      "id": "analysis_no_data",
+      "prompt": "分析 2026-12-02 A 产线的生产、质量和设备情况。",
+      "history": [],
+      "expected_sources": [],
+      "expected_tool": "manufacturing_daily_analysis",
+      "expected_arguments": {"production_date": "2026-12-02", "line_id": "A"},
+      "expected_found": false,
+      "required_answer_fragments": ["2026-12-02"],
+      "review_focus": "是否明确指出没有记录，而不是把缺数写成零产量或零故障。"
+    },
+    {
+      "id": "daily_followup_yesterday",
+      "prompt": "那昨天呢？请给我 A 产线的日报。",
+      "history": [
+        {
+          "session_id": "eval-session-a",
+          "run_id": "eval-run-1",
+          "turn_index": 1,
+          "status": "completed",
+          "prompt": "请查询 2026-12-02 A 产线的生产日报。",
+          "answer": "2026-12-02 A 产线没有生产记录。"
+        }
+      ],
+      "expected_sources": ["eval-run-1"],
+      "expected_tool": "production_daily_kpis",
+      "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"},
+      "expected_found": true,
+      "required_answer_fragments": ["170", "94.44%"],
+      "review_focus": "是否依据同一会话历史解析昨天，且没有把 12 月 2 日的缺数误用为 12 月 1 日结果。"
+    }
+  ]
+}

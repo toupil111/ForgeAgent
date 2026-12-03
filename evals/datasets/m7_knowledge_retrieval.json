@@ -1,0 +1,35 @@
+[
+  {
+    "id": "exact_cjk_phrase_ranks_first",
+    "query": "安全停机步骤",
+    "limit": 3,
+    "candidates": [
+      {"id": "shutdown-exact", "title": "安全规程", "content": "安全停机步骤：先切断电源，再确认设备停止。", "ordinal": 1},
+      {"id": "shutdown-partial", "title": "班组手册", "content": "安全停机前需要通知班组。", "ordinal": 0},
+      {"id": "canteen", "title": "食堂制度", "content": "食堂每日开放时间。", "ordinal": 0}
+    ],
+    "expected_ids": ["shutdown-exact", "shutdown-partial"],
+    "expected_answer_contains": ["[K1]", "切断电源", "词法检索证据"]
+  },
+  {
+    "id": "stable_tie_break_uses_title",
+    "query": "设备点检",
+    "limit": 2,
+    "candidates": [
+      {"id": "z-document", "title": "B 类规程", "content": "设备点检每日执行。", "ordinal": 0},
+      {"id": "a-document", "title": "A 类规程", "content": "设备点检每日执行。", "ordinal": 0}
+    ],
+    "expected_ids": ["a-document", "z-document"],
+    "expected_answer_contains": ["A 类规程", "B 类规程"]
+  },
+  {
+    "id": "no_overlap_refuses_answer",
+    "query": "危险化学品存储",
+    "limit": 3,
+    "candidates": [
+      {"id": "unrelated", "title": "考勤制度", "content": "员工每周提交考勤记录。", "ordinal": 0}
+    ],
+    "expected_ids": [],
+    "expected_answer_contains": ["没有找到", "不生成推测性答案"]
+  }
+]

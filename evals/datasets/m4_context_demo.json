@@ -1,0 +1,63 @@
+[
+  {
+    "id": "daily_yesterday",
+    "session_id": "session-a",
+    "current_turn": 2,
+    "prompt": "那昨天呢？",
+    "history": [
+      {"session_id": "session-a", "run_id": "run-1", "turn_index": 1, "status": "completed", "prompt": "生产日报 2026-12-02 A", "answer": "该日没有生产记录"}
+    ],
+    "expected_sources": ["run-1"],
+    "expected_tool": "production_daily_kpis",
+    "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"}
+  },
+  {
+    "id": "analysis_yesterday",
+    "session_id": "session-a",
+    "current_turn": 2,
+    "prompt": "那昨天呢？",
+    "history": [
+      {"session_id": "session-a", "run_id": "run-1", "turn_index": 1, "status": "completed", "prompt": "生产分析 2026-12-02 A", "answer": "该日没有生产记录"}
+    ],
+    "expected_sources": ["run-1"],
+    "expected_tool": "manufacturing_daily_analysis",
+    "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"}
+  },
+  {
+    "id": "other_session_excluded",
+    "session_id": "session-a",
+    "current_turn": 2,
+    "prompt": "那昨天呢？",
+    "history": [
+      {"session_id": "session-b", "run_id": "other-run", "turn_index": 1, "status": "completed", "prompt": "生产日报 2026-12-02 A", "answer": "其他会话"}
+    ],
+    "expected_sources": [],
+    "expected_tool": "echo",
+    "expected_arguments": {"text": "那昨天呢？"}
+  },
+  {
+    "id": "failed_turn_excluded",
+    "session_id": "session-a",
+    "current_turn": 2,
+    "prompt": "那昨天呢？",
+    "history": [
+      {"session_id": "session-a", "run_id": "failed-run", "turn_index": 1, "status": "failed", "prompt": "生产日报 2026-12-02 A", "answer": "模拟失败"}
+    ],
+    "expected_sources": [],
+    "expected_tool": "echo",
+    "expected_arguments": {"text": "那昨天呢？"}
+  },
+  {
+    "id": "intervening_echo_not_skipped",
+    "session_id": "session-a",
+    "current_turn": 3,
+    "prompt": "那昨天呢？",
+    "history": [
+      {"session_id": "session-a", "run_id": "run-1", "turn_index": 1, "status": "completed", "prompt": "生产日报 2026-12-02 A", "answer": "该日没有生产记录"},
+      {"session_id": "session-a", "run_id": "run-2", "turn_index": 2, "status": "completed", "prompt": "你好", "answer": "演示工具返回：你好"}
+    ],
+    "expected_sources": ["run-1", "run-2"],
+    "expected_tool": "echo",
+    "expected_arguments": {"text": "那昨天呢？"}
+  }
+]

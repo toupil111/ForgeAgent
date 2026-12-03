@@ -1,0 +1,175 @@
+services:
+  # PostgreSQL 保存 Run、Step、Event；端口仅绑定本机，避免与本机数据库冲突。
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: forgeagent
+      POSTGRES_USER: forgeagent
+      POSTGRES_PASSWORD: forgeagent
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - forgeagent-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgeagent -d forgeagent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Redis 当前只作为 API → Worker 的 Run ID 队列，任务状态保存在 PostgreSQL。
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:16379:6379"
+    volumes:
+      - forgeagent-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # 可选本地追踪接收器；详细 Span 只写入容器日志供开发核对。
+  otel-collector:
+    profiles: [observability]
+    image: otel/opentelemetry-collector:0.139.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:14318:4318"
+
+  # M7.2 独立只读测试源；只有显式启用 test-source profile 才启动。
+  manufacturing-source:
+    profiles: [test-source]
+    build:
+      context: .
+      dockerfile: infra/docker/manufacturing-source.Dockerfile
+    environment:
+      # 默认值仅用于本机 Compose 演示，不能用于任何共享或生产环境。
+      MANUFACTURING_TEST_SOURCE_API_KEY: ${MANUFACTURING_SOURCE_API_KEY:-forgeagent-local-test-only}
+    ports:
+      - "127.0.0.1:18090:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # app profile 可选：平时可只启动数据库和 Redis，再在本机运行 API/Worker。
+  api:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgresql+asyncpg://forgeagent:forgeagent@postgres:5432/forgeagent
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      OTEL_TRACE_SAMPLE_RATIO: ${OTEL_TRACE_SAMPLE_RATIO:-1.0}
+      # API 只知道可选模型名称；供应商密钥仍仅进入 Worker。
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-demo}
+      MODEL_NAME: ${MODEL_NAME:-deepseek-flash}
+      KNOWLEDGE_STORAGE_ROOT: /var/lib/forgeagent/knowledge
+      REPORT_STORAGE_ROOT: /var/lib/forgeagent/reports
+      IDENTITY_MODE: ${IDENTITY_MODE:-local}
+      OIDC_DISCOVERY_URL: ${OIDC_DISCOVERY_URL:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_TENANT_SLUG: ${OIDC_TENANT_SLUG:-}
+      OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-groups}
+      OIDC_ADMIN_GROUP: ${OIDC_ADMIN_GROUP:-}
+      OIDC_APPROVER_GROUP: ${OIDC_APPROVER_GROUP:-}
+      OIDC_OPERATOR_GROUP: ${OIDC_OPERATOR_GROUP:-}
+      OIDC_SESSION_SECONDS: ${OIDC_SESSION_SECONDS:-3600}
+    volumes:
+      - forgeagent-knowledge:/var/lib/forgeagent/knowledge
+      - forgeagent-reports:/var/lib/forgeagent/reports
+    ports:
+      - "127.0.0.1:18000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    profiles: [app]
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: infra/docker/worker.Dockerfile
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgresql+asyncpg://forgeagent:forgeagent@postgres:5432/forgeagent
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+      OTEL_TRACE_SAMPLE_RATIO: ${OTEL_TRACE_SAMPLE_RATIO:-1.0}
+      MODEL_PROVIDER: ${MODEL_PROVIDER:-demo}
+      MODEL_NAME: ${MODEL_NAME:-deepseek-flash}
+      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-20}
+      MODEL_MAX_OUTPUT_TOKENS: ${MODEL_MAX_OUTPUT_TOKENS:-2048}
+      MODEL_MAX_INPUT_CHARS: ${MODEL_MAX_INPUT_CHARS:-12000}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MODEL_INPUT_COST_PER_MILLION_MICROUSD: ${MODEL_INPUT_COST_PER_MILLION_MICROUSD:-0}
+      MODEL_OUTPUT_COST_PER_MILLION_MICROUSD: ${MODEL_OUTPUT_COST_PER_MILLION_MICROUSD:-0}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+      # 默认 demo 不联网；test_http 仅连接部署固定的测试源地址。
+      MANUFACTURING_SOURCE_MODE: ${MANUFACTURING_SOURCE_MODE:-demo}
+      MANUFACTURING_SOURCE_BASE_URL: ${MANUFACTURING_SOURCE_BASE_URL:-http://manufacturing-source:8090}
+      MANUFACTURING_SOURCE_API_KEY: ${MANUFACTURING_SOURCE_API_KEY:-forgeagent-local-test-only}
+      MANUFACTURING_SOURCE_TIMEOUT_SECONDS: ${MANUFACTURING_SOURCE_TIMEOUT_SECONDS:-3}
+    depends_on:
+      # Worker 取队列中的 ID 后仍要读 PostgreSQL 中的任务与状态。
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  knowledge-worker:
+    profiles: [app]
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: infra/docker/knowledge-worker.Dockerfile
+    environment:
+      APP_ENV: local
+      DATABASE_URL: postgresql+asyncpg://forgeagent:forgeagent@postgres:5432/forgeagent
+      KNOWLEDGE_STORAGE_ROOT: /var/lib/forgeagent/knowledge
+      MINERU_MODE: ${MINERU_MODE:-disabled}
+      MINERU_BASE_URL: ${MINERU_BASE_URL:-}
+      MINERU_API_KEY: ${MINERU_API_KEY:-}
+      MINERU_TIMEOUT_SECONDS: ${MINERU_TIMEOUT_SECONDS:-30}
+      MINERU_POLL_INTERVAL_SECONDS: ${MINERU_POLL_INTERVAL_SECONDS:-1}
+      MINERU_MAX_POLLS: ${MINERU_MAX_POLLS:-300}
+    volumes:
+      - forgeagent-knowledge:/var/lib/forgeagent/knowledge
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: infra/docker/web.Dockerfile
+    ports:
+      - "127.0.0.1:18080:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  forgeagent-postgres:
+  forgeagent-redis:
+  forgeagent-knowledge:
+  forgeagent-reports:

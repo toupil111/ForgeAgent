@@ -1,0 +1,38 @@
+[
+  {
+    "id": "analysis_with_data",
+    "prompt": "生产分析 2026-12-01 A",
+    "expected_tool": "manufacturing_daily_analysis",
+    "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"},
+    "expected_found": true,
+    "approval_required": true,
+    "expected_answer_contains": ["实际 170", "缺陷 9", "96.88%"]
+  },
+  {
+    "id": "analysis_without_data",
+    "prompt": "生产分析 2026-12-02 A",
+    "expected_tool": "manufacturing_daily_analysis",
+    "expected_arguments": {"production_date": "2026-12-02", "line_id": "A"},
+    "expected_found": false,
+    "approval_required": false,
+    "expected_answer_contains": ["没有生产、质量或设备记录"]
+  },
+  {
+    "id": "daily_kpi_without_approval",
+    "prompt": "生产日报 2026-12-01 A",
+    "expected_tool": "production_daily_kpis",
+    "expected_arguments": {"production_date": "2026-12-01", "line_id": "A"},
+    "expected_found": true,
+    "approval_required": false,
+    "expected_answer_contains": ["实际产量 170", "94.44%"]
+  },
+  {
+    "id": "echo_without_approval",
+    "prompt": "你好 ForgeAgent",
+    "expected_tool": "echo",
+    "expected_arguments": {"text": "你好 ForgeAgent"},
+    "expected_found": null,
+    "approval_required": false,
+    "expected_answer_contains": ["演示工具返回：你好 ForgeAgent"]
+  }
+]

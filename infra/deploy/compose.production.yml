@@ -1,0 +1,84 @@
+# 与 docker-compose.yml 合并使用的生产边界参考，不是开箱即用的公网部署。
+# secret 源文件必须由部署系统在宿主机上创建，且绝不能提交到仓库。
+services:
+  postgres:
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: null
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+
+  redis:
+    ports: !reset []
+
+  api:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      DATABASE_URL_FILE: /run/secrets/database_url
+      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      REQUIRE_HTTPS: "true"
+      TRUSTED_HOSTS: ${PUBLIC_HOST:?PUBLIC_HOST is required}
+      # API 没有宿主机端口，因此只接受内部网络代理；Uvicorn 据此解析 HTTPS scheme。
+      FORWARDED_ALLOW_IPS: "*"
+    secrets:
+      - database_url
+      - oidc_client_secret
+
+  worker:
+    environment:
+      APP_ENV: production
+      DATABASE_URL_FILE: /run/secrets/database_url
+      # shared Settings performs the same environment safety validation in every process.
+      REQUIRE_HTTPS: "true"
+      DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek_api_key
+      MANUFACTURING_SOURCE_API_KEY_FILE: /run/secrets/manufacturing_source_api_key
+      LANGFUSE_SECRET_KEY_FILE: /run/secrets/langfuse_secret_key
+    secrets:
+      - database_url
+      - deepseek_api_key
+      - manufacturing_source_api_key
+      - langfuse_secret_key
+
+  knowledge-worker:
+    environment:
+      APP_ENV: production
+      DATABASE_URL_FILE: /run/secrets/database_url
+      REQUIRE_HTTPS: "true"
+      MINERU_API_KEY_FILE: /run/secrets/mineru_api_key
+    secrets:
+      - database_url
+      - mineru_api_key
+
+  web:
+    ports: !override
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./infra/deploy/nginx-tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?PUBLIC_HOST is required}
+    secrets:
+      - tls_certificate
+      - tls_private_key
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:?POSTGRES_PASSWORD_FILE is required}
+  database_url:
+    file: ${DATABASE_URL_FILE:?DATABASE_URL_FILE is required}
+  oidc_client_secret:
+    file: ${OIDC_CLIENT_SECRET_FILE:?OIDC_CLIENT_SECRET_FILE is required}
+  deepseek_api_key:
+    file: ${DEEPSEEK_API_KEY_FILE:?DEEPSEEK_API_KEY_FILE is required}
+  manufacturing_source_api_key:
+    file: ${MANUFACTURING_SOURCE_API_KEY_FILE:?MANUFACTURING_SOURCE_API_KEY_FILE is required}
+  mineru_api_key:
+    file: ${MINERU_API_KEY_FILE:?MINERU_API_KEY_FILE is required}
+  langfuse_secret_key:
+    file: ${LANGFUSE_SECRET_KEY_FILE:?LANGFUSE_SECRET_KEY_FILE is required}
+  tls_certificate:
+    file: ${TLS_CERTIFICATE_FILE:?TLS_CERTIFICATE_FILE is required}
+  tls_private_key:
+    file: ${TLS_PRIVATE_KEY_FILE:?TLS_PRIVATE_KEY_FILE is required}

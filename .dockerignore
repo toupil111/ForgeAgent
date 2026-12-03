@@ -1,0 +1,13 @@
+.git
+.venv
+.playwright-cli
+frontend/node_modules
+frontend/dist
+backend/*.egg-info
+backend/build
+__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.env
+*.pyc
