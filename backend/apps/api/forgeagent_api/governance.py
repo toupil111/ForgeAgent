@@ -3,7 +3,7 @@
 import csv
 import io
 from hashlib import sha256
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
@@ -31,6 +31,15 @@ class RetentionUpdate(BaseModel):
     legal_hold: bool
 
 
+def _json_object(value: object) -> dict[str, object]:
+    """Encode an API payload while preserving its object-shaped contract."""
+
+    encoded = jsonable_encoder(value)
+    if not isinstance(encoded, dict):
+        raise TypeError("API payload must encode to a JSON object")
+    return cast(dict[str, object], encoded)
+
+
 def _store(request: Request) -> PostgresGovernanceStore:
     return request.app.state.governance_store  # type: ignore[no-any-return]
 
@@ -43,7 +52,7 @@ def _objects(request: Request) -> LocalObjectStore:
 async def get_budget(
     request: Request, principal: Principal = Depends(require_role("admin"))
 ) -> dict[str, object]:
-    return jsonable_encoder(await _store(request).get_budget(principal.tenant_id))
+    return _json_object(await _store(request).get_budget(principal.tenant_id))
 
 
 @router.put("/governance/budget")
@@ -59,14 +68,14 @@ async def put_budget(
         body.monthly_token_limit,
         body.monthly_cost_microusd_limit,
     )
-    return jsonable_encoder(result)
+    return _json_object(result)
 
 
 @router.get("/governance/retention")
 async def get_retention(
     request: Request, principal: Principal = Depends(require_role("admin"))
 ) -> dict[str, object]:
-    return jsonable_encoder(await _store(request).get_retention(principal.tenant_id))
+    return _json_object(await _store(request).get_retention(principal.tenant_id))
 
 
 @router.put("/governance/retention")
@@ -83,7 +92,7 @@ async def put_retention(
         body.report_retention_days,
         body.legal_hold,
     )
-    return jsonable_encoder(result)
+    return _json_object(result)
 
 
 @router.get("/governance/audit")
@@ -95,7 +104,7 @@ async def get_audit(
 ) -> dict[str, object]:
     page = await _store(request).list_audit(principal.tenant_id, limit, before_id)
     page["chain_valid"] = await _store(request).verify_audit_chain(principal.tenant_id)
-    return jsonable_encoder(page)
+    return _json_object(page)
 
 
 @router.get("/governance/audit/export")

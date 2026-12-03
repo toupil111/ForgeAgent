@@ -1,8 +1,9 @@
 """Deployment-fixed OIDC client; tokens never leave the callback transaction."""
 
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from authlib.common.security import generate_token
 from authlib.integrations.starlette_client import OAuth
@@ -82,7 +83,10 @@ class OidcClient:
                 "code_challenge_method": "S256",
             },
         )
-        client = registry.create_client("enterprise")
+        # Authlib's published typing leaves create_client untyped. Narrow only
+        # this dependency boundary so strict checking remains active elsewhere.
+        create_client = cast(Callable[[str], Any], registry.create_client)
+        client = create_client("enterprise")
         if client is None:
             raise RuntimeError("OIDC client could not be created")
         self.client = client

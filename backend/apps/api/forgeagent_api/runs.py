@@ -6,7 +6,7 @@ import logging
 import re
 from collections.abc import AsyncIterator
 from hashlib import sha256
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID, uuid4
 
 from domain_services.reporting.excel_report import AnalysisReportSnapshot, render_analysis_excel
@@ -52,6 +52,15 @@ class CreateRunRequest(BaseModel):
 
 class ApprovalDecisionRequest(BaseModel):
     decision: Literal["approved", "rejected"]
+
+
+def _json_object(value: object) -> dict[str, object]:
+    """Encode an API payload while preserving its object-shaped contract."""
+
+    encoded = jsonable_encoder(value)
+    if not isinstance(encoded, dict):
+        raise TypeError("API payload must encode to a JSON object")
+    return cast(dict[str, object], encoded)
 
 
 def store_from(request: Request) -> PostgresRunStore:
@@ -144,9 +153,7 @@ async def get_run(
     if run is None:
         raise HTTPException(status_code=404, detail="Run not found")
     # Trace origin links internal async attempts and is not part of the Run API payload.
-    return jsonable_encoder(
-        {key: value for key, value in run.items() if key != "origin_traceparent"}
-    )  # type: ignore[no-any-return]
+    return _json_object({key: value for key, value in run.items() if key != "origin_traceparent"})
 
 
 @router.get("/{run_id}/audit")
@@ -383,12 +390,12 @@ async def event_history(
     if await store.get(str(run_id), tenant_id=principal.tenant_id) is None:
         raise HTTPException(status_code=404, detail="Run not found")
     events = await store.events_after(str(run_id), after_id, tenant_id=principal.tenant_id)
-    return jsonable_encoder(
+    return _json_object(
         {
             "items": events,
             "next_after_id": int(events[-1]["id"]) if len(events) == 100 else None,
         }
-    )  # type: ignore[no-any-return]
+    )
 
 
 @router.get("/{run_id}/events")

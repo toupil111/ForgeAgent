@@ -8,6 +8,7 @@ from domain_services.reporting.excel_report import (
     ManufacturingSourceSnapshot,
     ProductionReportMetrics,
 )
+from domain_services.reporting.tool_contracts import ProductionDailyKpisArguments
 from harness_core.application.ports import (
     ConversationContext,
     FinalAnswer,
@@ -15,11 +16,7 @@ from harness_core.application.ports import (
 )
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from forgeagent_worker.manufacturing_demo import (
-    ProductionDailyKpisArguments,
-    format_analysis,
-    format_daily,
-)
+from forgeagent_worker.manufacturing_demo import format_analysis, format_daily
 from forgeagent_worker.manufacturing_queries import ManufacturingQuery, parse_manufacturing_query
 
 

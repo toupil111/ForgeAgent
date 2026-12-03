@@ -140,8 +140,10 @@ class PostgresRunStore:
                 return True
             # The old Worker must also stop when a newer Worker has taken over.
             if self.lease_token is not None:
-                return current["status"] != "running" or current["lease_token"] != self.lease_token
-            return current["status"] == "cancelled"
+                return bool(
+                    current["status"] != "running" or current["lease_token"] != self.lease_token
+                )
+            return bool(current["status"] == "cancelled")
 
     async def cancel(self, run_id: str, *, tenant_id: str | None = None) -> bool:
         # A waiting approval can be cancelled before a decision. Locking the Run
